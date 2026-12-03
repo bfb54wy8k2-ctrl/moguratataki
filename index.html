@@ -132,6 +132,26 @@ var mole = {running:false, count:0, left:0, spawnI:null, tickI:null, built:false
 /* ---- SE(効果音):「ぺち」 ---- */
 var __actx = null;
 function seEnabled(){ return state.sePref !== "off"; }
+function playKyuin(){
+  try{
+    if(!seEnabled()) return;
+    __actx = __actx || new (window.AudioContext || window.webkitAudioContext)();
+    var t = __actx.currentTime;
+    function tone(type, f0, f1, vol, len, startAt){
+      var o = __actx.createOscillator(), g = __actx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f0, t + startAt);
+      o.frequency.exponentialRampToValueAtTime(f1, t + startAt + len);
+      g.gain.setValueAtTime(0.0001, t + startAt);
+      g.gain.exponentialRampToValueAtTime(vol, t + startAt + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + startAt + len);
+      o.connect(g); g.connect(__actx.destination);
+      o.start(t + startAt); o.stop(t + startAt + len + 0.02);
+    }
+    tone("triangle", 780, 1900, 0.34, 0.22, 0);       /* キュイ~ン */
+    tone("sine",    1560, 3200, 0.14, 0.18, 0.04);     /* きらっ */
+  }catch(e){}
+}
 function playPe(){
   try{
     if(!seEnabled()) return;
@@ -202,6 +222,7 @@ function moleShowPanel(which){
 
 /* ---- 進行 ---- */
 function moleStopAll(){
+  (mole.sq||[]).forEach(function(t){ clearTimeout(t); }); mole.sq = [];
   mole.running = false;
   try{ MOLE_BGM.pause(); }catch(e){}
   mole_cd.timers.forEach(function(t){ clearTimeout(t); }); mole_cd.timers = []; mole_cd.on = false;
@@ -215,23 +236,46 @@ function moleReset(){
   $("moleCount").textContent = "0";
   $("moleTime").textContent = String(MOLE_CFG.duration);
 }
-function moleSpawn(){
+/* 同時に出るモグラの数:時間が経つほど増える(ランダム) */
+function moleMaxNow(){
+  var te = (Date.now() - (mole.startT || Date.now())) / 1000;
+  if(mole.mode === "chall") te *= 1.6;      /* チャレンジは速く上がる */
+  var lo, hi;
+  if(te < 15){ lo = 1; hi = 1; }
+  else if(te < 30){ lo = 1; hi = 2; }
+  else if(te < 45){ lo = 2; hi = Math.random() < 0.35 ? 3 : 2; }
+  else { lo = 2; hi = 3; }
+  return lo + Math.floor(Math.random() * (hi - lo + 1));
+}
+function moleSpawnOne(){
   if(!mole.running) return;
-  var upNow = document.querySelectorAll(".hole.up").length;
-  if(upNow >= MOLE_CFG.maxAtOnce) return;
   var free = [];
   for(var i=0;i<9;i++){ var h = moleHole(i); if(h && !h.classList.contains("up")) free.push(i); }
   if(!free.length) return;
-  var k = free[Math.floor(Math.random() * free.length)];
-  var el = moleHole(k);
+  let k = free[Math.floor(Math.random() * free.length)];
+  let el = moleHole(k);
   el.classList.add("up");
   clearTimeout(mole.tm[k]);
-  var chall = (mole.mode === "chall");
-  var showMs = chall ? Math.max(450, MOLE_CFG.showMs - Math.floor(mole.count/5)*40) : MOLE_CFG.showMs;
+  let chall = (mole.mode === "chall");
+  let showMs = chall ? Math.max(450, MOLE_CFG.showMs - Math.floor(mole.count/5)*40) : MOLE_CFG.showMs;
   mole.tm[k] = setTimeout(function(){
     el.classList.remove("up");
     if(mole.running && chall){ loseLife(); }
   }, showMs);
+}
+function moleSpawn(){
+  if(!mole.running) return;
+  var upNow = document.querySelectorAll(".hole.up").length;
+  var need = moleMaxNow() - upNow;
+  for(var n = 0; n < need; n++){
+    /* 2体目以降は、半分は同時・半分はずれて出る */
+    var d = (n === 0 || Math.random() < 0.5) ? 0 : 180 + Math.random() * 340;
+    if(d === 0){ moleSpawnOne(); }
+    else {
+      let t = setTimeout(moleSpawnOne, d);
+      mole.sq = (mole.sq||[]).concat([t]);
+    }
+  }
 }
 var mole_cd = {on:false, timers:[]};
 function moleStart(mode){
@@ -273,6 +317,7 @@ function moleBegin(){
   moleBuild();
   moleReset();
   mole.running = true;
+  mole.startT = Date.now();
   var chall = (mole.mode === "chall");
   $("moleTimeWrap").style.display = chall ? "none" : "";
   $("moleLives").style.display = chall ? "" : "none";
@@ -298,7 +343,9 @@ function moleHit(i){
   clearTimeout(mole.tm[i]);
   mole.count++;
   $("moleCount").textContent = String(mole.count);
-  playPe();
+  var nowT = Date.now();
+  if(nowT - (mole.lastHitT || 0) < 220){ playKyuin(); } else { playPe(); }
+  mole.lastHitT = nowT;
 }
 
 /* ---- 終了・報酬(各到達点1日1回・0時(JST)リセット) ---- */
