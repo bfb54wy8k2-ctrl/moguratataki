@@ -777,8 +777,8 @@ updateBgmUI();
       obstacles.push({ x: oxC, w: cwC, h: chC, type: "rock", hue: null });
       lastTall = false;
       var apexC = (jumpV*jumpV) / (2*gravity);
-      var cyC = Math.min(Math.max(chC + 30*k, apexC*0.62), apexC*0.9);
-      coins.push({ x: oxC + cwC/2, y: cyC, r: 24*k, got: false });
+      var cyC = apexC + playerW*0.735*0.45;   /* 1回ジャンプの最高到達点(体が届く高さ) */
+      coins.push({ x: oxC + cwC/2, y: cyC, r: 28*k, got: false });
       return;
     }
 
@@ -1025,7 +1025,7 @@ updateBgmUI();
     for(var o=0;o<obstacles.length;o++){ drawObstacle(obstacles[o]); }
     for(var q2=0;q2<coins.length;q2++){
       var cc = coins[q2]; if(cc.got) continue;
-      var cs = 58*k;
+      var cs = 92*k;
       if(coinImg.complete && coinImg.naturalWidth){ g2d.drawImage(coinImg, cc.x - cs/2, groundY - cc.y - cs/2, cs, cs*(coinImg.naturalHeight/coinImg.naturalWidth)); }
     }
 
@@ -1419,7 +1419,7 @@ function moleHit(i){
   $("moleCount").textContent = String(mole.score);
   molePopText(el, (isGold ? "★" : "") + "+" + pts);
   var nowT = Date.now();
-  if(isGold || nowT - (mole.lastHitT || 0) < 220){ playKyuin(); } else { playPe(); }
+  if(isGold){ playSE("coin"); } else { playPe(); }
   mole.lastHitT = nowT;
 }
 
