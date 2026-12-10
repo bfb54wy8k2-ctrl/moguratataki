@@ -831,6 +831,23 @@ html,body{overflow-x:hidden !important;max-width:100%;}
 #fishStam{left:14px !important;right:14px !important;}
 #fishHpLbl{left:50% !important;right:auto !important;top:86px !important;transform:translateX(-50%);width:max-content;background:#ffffff !important;}
 </style>
+<style>
+/* ---- 攻防中の小さいキャラ(左でその場にふわふわ) ---- */
+.fish-rod.hide{display:none !important;}
+.fish-chibi{position:absolute;left:6px;bottom:124px;width:76px;height:auto;display:none;z-index:3;pointer-events:none;animation:chibiBob 1.2s ease-in-out infinite;}
+.fish-chibi.show{display:block;}
+@keyframes chibiBob{0%,100%{transform:translateY(0);} 50%{transform:translateY(-6px);}}
+</style>
+<style>
+/* ---- 攻防中の小さいキャラ:バタバタ暴れる ---- */
+.fish-chibi.show{animation:chibiFlail .32s ease-in-out infinite;}
+@keyframes chibiFlail{
+  0%,100%{transform:translate(0,0) rotate(-6deg);}
+  25%{transform:translate(-6px,-10px) rotate(9deg);}
+  50%{transform:translate(4px,-4px) rotate(-11deg);}
+  75%{transform:translate(-4px,-8px) rotate(10deg);}
+}
+</style>
 </head>
 <body>
 <script>
@@ -3307,7 +3324,20 @@ function fishSfx(kind){
     else if(kind === "hit"){ bell(1400, 0.2, 0.5, 0); bell(2100, 0.12, 0.4, 0.08); }
     else if(kind === "fail") tone("sawtooth", 300, 120, 0.14, 0.25, 0);
     else if(kind === "tap") tone("square", 1600, 1200, 0.06, 0.03, 0);
-    else if(kind === "judge_ex"){ FISH_EX_SE.currentTime = 0; var pex = FISH_EX_SE.play(); if(pex && pex.catch) pex.catch(function(){}); }
+    else if(kind === "judge_ex"){
+      FISH_EX_SE.currentTime = 0; var pex = FISH_EX_SE.play(); if(pex && pex.catch) pex.catch(function(){});
+      /* 会心の一撃:重い衝撃 + 激しいノイズ + きらめき */
+      tone("triangle", 150, 38, 0.55, 0.42, 0);
+      tone("sine", 90, 30, 0.45, 0.35, 0);
+      var cbuf = __fcx.createBuffer(1, Math.floor(__fcx.sampleRate*0.5), __fcx.sampleRate); var cd = cbuf.getChannelData(0);
+      for(var cq = 0; cq < cd.length; cq++){ cd[cq] = (Math.random()*2-1) * Math.pow(1 - cq/cd.length, 1.6); }
+      var csrc = __fcx.createBufferSource(); csrc.buffer = cbuf;
+      var cbp = __fcx.createBiquadFilter(); cbp.type = "bandpass"; cbp.frequency.setValueAtTime(3200, t); cbp.frequency.exponentialRampToValueAtTime(700, t+0.4);
+      var cg = __fcx.createGain(); cg.gain.setValueAtTime(0.9, t);
+      csrc.connect(cbp); cbp.connect(cg); cg.connect(__fcx.destination); csrc.start(t);
+      tone("sawtooth", 1800, 4200, 0.16, 0.3, 0.02);
+      tone("sine", 2600, 5200, 0.14, 0.4, 0.08);
+    }
     else if(kind === "judge_hit"){ FISH_EX_SE.currentTime = 0; var phit = FISH_EX_SE.play(); if(phit && phit.catch) phit.catch(function(){}); }
     else if(kind === "judge_miss"){
       var nbuf = __fcx.createBuffer(1, Math.floor(__fcx.sampleRate*0.3), __fcx.sampleRate); var nd = nbuf.getChannelData(0);
@@ -3834,7 +3864,7 @@ function fdRender(){ var m = $("fdMarker"); if(m) m.style.left = (fs.dist*100) +
 function fdBuild(){
   var st = $("fishStam"); if(!st) return;
   var hk = fs.hook;
-  var pic = (hk && FISH_IMG[hk.f.id]) ? '<img src="' + FISH_IMG[hk.f.id] + '" alt="">' : '🐟';
+  var pic = '<img src="data:image/webp;base64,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" alt="">';   /* 魚の種類は見せない黒いシルエット */
   st.innerHTML = '<span class="fd-l">釣れる</span><span class="fd-r">逃げる</span><b class="fd-m" id="fdMarker">' + pic + '</b>';
   st.classList.add("show");
   var lb = $("fishHpLbl"); if(lb){ lb.textContent = "魚との距離"; lb.classList.add("show"); }
@@ -3856,7 +3886,8 @@ function fishGaugeStart(){
   fs.t0 = performance.now(); fs.last = fs.t0;
   var loop = function(now){
     if(fs.phase !== "gauge") return;
-    var p = ((now - fs.t0) % B.period) / B.period;
+    var per = B.period * ROD_SPEED[rodNow()];
+    var p = ((now - fs.t0) % per) / per;
     fs.needle = p < 0.5 ? p*2 : (1 - p)*2;
     $("fishNeedle").style.left = (fs.needle*100) + "%";
     var dt = Math.min(0.05, (now - fs.last)/1000); fs.last = now;
@@ -3877,6 +3908,42 @@ function fishJudge(){
   if(fs.dist <= 0){ fishClear(); $("fishGauge").classList.remove("show"); fishCatch(); return; }
   if(fs.dist >= 1){ fishClear(); fishEscape("魚に逃げられた…"); return; }
 }
+</script>
+<script>
+/* 攻防中:大きいキャラを隠して、左の小さいキャラを出す。終わったら元に戻す。魚は進む向きに合わせて向きを変える */
+function chibiEnsure(){
+  var c = $("fishChibi"); if(c) return c;
+  var st = $("fishStage");
+  if(!st || typeof st.appendChild !== "function") return null;
+  c = document.createElement("img"); c.id = "fishChibi"; c.className = "fish-chibi"; c.alt = "";
+  st.appendChild(c);
+  return c;
+}
+function battleView(on){
+  var r = $("fishRod");
+  var c = on ? chibiEnsure() : $("fishChibi");
+  if(r){ if(on) r.classList.add("hide"); else r.classList.remove("hide"); }
+  if(c){ if(on){ if(r) c.src = r.src; c.classList.add("show"); } else c.classList.remove("show"); }
+}
+function fdRender(){
+  var m = $("fdMarker"); if(!m) return;
+  if(fs.lastD === undefined) fs.lastD = fs.dist;
+  var face = fs.face || 1;
+  if(fs.dist > fs.lastD + 0.0005) face = -1;
+  else if(fs.dist < fs.lastD - 0.0005) face = 1;
+  fs.face = face; fs.lastD = fs.dist;
+  m.style.left = (fs.dist*100) + "%";
+  m.style.transform = "translate(-50%,-50%) scaleX(" + face + ")";
+}
+(function(){
+  var gsBase = fishGaugeStart;
+  fishGaugeStart = function(){
+    gsBase();
+    if(fs.phase === "gauge"){ battleView(true); fs.lastD = fs.dist; fs.face = 1; }
+  };
+  var fcBase = fishClear;
+  fishClear = function(){ fcBase(); battleView(false); };
+})();
 </script>
 </body>
 </html>
