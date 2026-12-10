@@ -815,6 +815,21 @@ html,body{overflow-x:hidden !important;max-width:100%;}
 .fr-go{width:100%;border:none;border-radius:999px;padding:14px;margin-top:8px;background:linear-gradient(135deg,#f3a6cf,#e98abb);color:#ffffff;font-weight:900;font-size:16px;font-family:inherit;cursor:pointer;box-shadow:0 4px 10px rgba(200,120,170,.35);}
 </style>
 <style>.fr-note{font-size:11.5px;font-weight:800;color:#a98ba0;line-height:1.6;margin:4px 0 6px;}
+
+/* ---- お魚との距離ゲージ ---- */
+#fishStam{left:74px !important;right:14px !important;top:58px !important;height:22px !important;border-radius:999px !important;background:linear-gradient(90deg,#9be7b1 0%,#f6eef5 55%,#ffb3bf 100%) !important;overflow:visible !important;}
+#fishStam .fd-l,#fishStam .fd-r{position:absolute;top:50%;transform:translateY(-50%);font-size:10px;font-weight:900;color:#5a3e66;pointer-events:none;}
+#fishStam .fd-l{left:8px;}
+#fishStam .fd-r{right:8px;}
+#fishStam .fd-m{position:absolute;top:50%;transform:translate(-50%,-50%);width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:22px;line-height:1;font-weight:400;}
+#fishStam .fd-m img{width:34px;height:auto;}
+#fishStam.kick{animation:fdKick .3s ease-in-out;}
+@keyframes fdKick{0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px);} 50%{transform:translateX(4px);} 75%{transform:translateX(-2px);}}
+</style>
+<style>
+/* ---- 距離ゲージの文字が重ならないように:バーは全幅、見出しはバーの下の中央 ---- */
+#fishStam{left:14px !important;right:14px !important;}
+#fishHpLbl{left:50% !important;right:auto !important;top:86px !important;transform:translateX(-50%);width:max-content;background:#ffffff !important;}
 </style>
 </head>
 <body>
@@ -3294,7 +3309,15 @@ function fishSfx(kind){
     else if(kind === "tap") tone("square", 1600, 1200, 0.06, 0.03, 0);
     else if(kind === "judge_ex"){ FISH_EX_SE.currentTime = 0; var pex = FISH_EX_SE.play(); if(pex && pex.catch) pex.catch(function(){}); }
     else if(kind === "judge_hit"){ FISH_EX_SE.currentTime = 0; var phit = FISH_EX_SE.play(); if(phit && phit.catch) phit.catch(function(){}); }
-    else if(kind === "judge_miss"){ tone("triangle", 260, 110, 0.2, 0.32, 0); }
+    else if(kind === "judge_miss"){
+      var nbuf = __fcx.createBuffer(1, Math.floor(__fcx.sampleRate*0.3), __fcx.sampleRate); var nd = nbuf.getChannelData(0);
+      for(var q = 0; q < nd.length; q++){ nd[q] = (Math.random()*2-1) * Math.pow(1 - q/nd.length, 2); }
+      var nsrc = __fcx.createBufferSource(); nsrc.buffer = nbuf;
+      var nbp = __fcx.createBiquadFilter(); nbp.type = "bandpass"; nbp.frequency.setValueAtTime(2400, t); nbp.frequency.exponentialRampToValueAtTime(900, t+0.25);
+      var ng = __fcx.createGain(); ng.gain.setValueAtTime(0.55, t);
+      nsrc.connect(nbp); nbp.connect(ng); ng.connect(__fcx.destination); nsrc.start(t);
+      tone("square", 1400, 500, 0.1, 0.06, 0);
+    }
     else if(kind === "crank") tone("square", 1100, 800, 0.05, 0.03, 0);
     else if(kind === "snap") tone("sawtooth", 800, 80, 0.2, 0.2, 0);
     else if(kind === "win_N") bell(1320, 0.16, 0.5, 0);
@@ -3506,7 +3529,7 @@ function fishTap(){
     var bar = document.createElement("div");
     bar.className = "fish-stam"; bar.id = "fishStam";
     bar.innerHTML = '<i id="fishStamFill"></i>';
-    stage.appendChild(bar);
+    if(stage && typeof stage.appendChild === "function") stage.appendChild(bar);
     stage.addEventListener("click", fishStageTap);
     stage.addEventListener("pointerdown", fishStageDown);
     stage.addEventListener("pointerup", fishStageUp);
@@ -3803,6 +3826,57 @@ setTimeout(function(){ var s=document.getElementById("splash"); if(!s) return; s
   });
   document.body.appendChild(box);
 })();
+</script>
+<script>
+/* ===== お魚との距離(左=釣れる 0% / 右=逃げる 100%) ===== */
+var FD_DRIFT = {N:0.005, R:0.008, SR:0.012, UR:0.016};
+function fdRender(){ var m = $("fdMarker"); if(m) m.style.left = (fs.dist*100) + "%"; }
+function fdBuild(){
+  var st = $("fishStam"); if(!st) return;
+  var hk = fs.hook;
+  var pic = (hk && FISH_IMG[hk.f.id]) ? '<img src="' + FISH_IMG[hk.f.id] + '" alt="">' : '🐟';
+  st.innerHTML = '<span class="fd-l">釣れる</span><span class="fd-r">逃げる</span><b class="fd-m" id="fdMarker">' + pic + '</b>';
+  st.classList.add("show");
+  var lb = $("fishHpLbl"); if(lb){ lb.textContent = "魚との距離"; lb.classList.add("show"); }
+  fdRender();
+}
+function fdKick(){ var st = $("fishStam"); if(st){ st.classList.remove("kick"); void st.offsetWidth; st.classList.add("kick"); } }
+function fishGaugeStart(){
+  if(fs.phase !== "bite" || !fs.hook) return;
+  fishClear(); fs.phase = "gauge";
+  var B = FISH_BATTLE[fs.hook.rar]; fs.B = B;
+  fs.dist = 0.75; fs.drift = FD_DRIFT[fs.hook.rar];
+  fs.zoneC = B.hit/2 + 0.05 + Math.random()*(0.9 - B.hit);
+  var hz = $("fishZone"); hz.style.left = ((fs.zoneC - B.hit/2)*100) + "%"; hz.style.width = (B.hit*100) + "%";
+  var ez = fishExZone(); ez.style.left = ((fs.zoneC - B.ex/2)*100) + "%"; ez.style.width = (B.ex*100) + "%";
+  $("fishGauge").classList.add("show");
+  fdBuild();
+  var m0 = $("fishMsg"); if(m0) m0.style.color = "#d9a000";
+  fishSet("タップで攻撃！");
+  fs.t0 = performance.now(); fs.last = fs.t0;
+  var loop = function(now){
+    if(fs.phase !== "gauge") return;
+    var p = ((now - fs.t0) % B.period) / B.period;
+    fs.needle = p < 0.5 ? p*2 : (1 - p)*2;
+    $("fishNeedle").style.left = (fs.needle*100) + "%";
+    var dt = Math.min(0.05, (now - fs.last)/1000); fs.last = now;
+    fs.dist = Math.min(1, fs.dist + fs.drift*dt); fdRender();
+    if(fs.dist >= 1){ fishClear(); fishEscape("魚に逃げられた…"); return; }
+    fs.raf = requestAnimationFrame(loop);
+  };
+  fs.raf = requestAnimationFrame(loop);
+}
+function fishJudge(){
+  if(fs.phase !== "gauge") return;
+  var B = fs.B, d = Math.abs(fs.needle - fs.zoneC);
+  var res = d <= B.ex/2 ? "ex" : (d <= B.hit/2 ? "hit" : "miss");
+  fishShowJudge(res);
+  if(res === "miss"){ fs.dist = Math.min(1, fs.dist + (0.08 + Math.random()*0.07)); }
+  else { fs.dist = Math.max(0, fs.dist - (res === "ex" ? 0.12 : 0.06)); fdKick(); }
+  fdRender();
+  if(fs.dist <= 0){ fishClear(); $("fishGauge").classList.remove("show"); fishCatch(); return; }
+  if(fs.dist >= 1){ fishClear(); fishEscape("魚に逃げられた…"); return; }
+}
 </script>
 </body>
 </html>
